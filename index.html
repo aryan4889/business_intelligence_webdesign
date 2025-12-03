@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Decathlon — Improved Scatter</title>
+<style>
+  :root{
+    --bg:#071827; --card:#0b1220; --muted:#9aa6b2;
+    --accent1:#0fb9b1; --accent2:#7b61ff; --accent3:#ff8a5b;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial;background:linear-gradient(180deg,#06121a,#071827);color:#e6f0f2}
+  header{padding:18px;background:linear-gradient(90deg,var(--accent1),var(--accent2));box-shadow:0 6px 20px rgba(0,0,0,0.6)}
+  .container{max-width:1150px;margin:18px auto;padding:0 14px}
+  h1{margin:0;font-size:20px}
+  .subtitle{margin-top:6px;color:rgba(255,255,255,0.9);font-size:13px}
+  .layout{display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:16px}
+  .card{background:linear-gradient(180deg,var(--card),#07101a);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 8px 30px rgba(0,0,0,0.6)}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  select,button,input{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px;border-radius:8px;font-size:13px}
+  .btn{background:linear-gradient(90deg,var(--accent2),var(--accent1));border:0;color:#06121a;padding:8px 12px;border-radius:8px;cursor:pointer}
+  .charts{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:12px}
+  svg{width:100%;height:360px}
+  .muted{color:var(--muted);font-size:13px}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{padding:8px;border-bottom:1px dashed rgba(255,255,255,0.03);text-align:left;color:var(--muted);font-size:13px}
+  th{color:#cfeff0;font-weight:600}
+  .tooltip{position:fixed;background:#0b1220;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:6px;color:#e6f0f2;font-size:14px;pointer-events:none;opacity:0;transition:opacity .06s;z-index:60}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .legendItem{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+  .dot{width:12px;height:12px;border-radius:3px}
+  /* make scatter axis labels and ticks larger for clarity */
+  .axis-label { font-size:13px; fill:#cfeff0; }
+  .tick-label { font-size:12px; fill:#cfeff0; }
+  @media(max-width:980px){ .layout{grid-template-columns:1fr} .charts{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <h1>Decathlon Analysis Dashboard</h1>
+    <div class="subtitle">Athlete performance, event comparisons, and competion insights</div>
+  </div>
+</header>
+
+<main class="container" style="margin-top:14px">
+  <div class="layout">
+    <div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="muted">Overview</div>
+            <h2 style="margin:6px 0 0 0">Focus: Scatter plot clarity</h2>
+          </div>
+          <div class="muted">Entries: <span id="rowsCount">-</span></div>
+        </div>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
+          <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;min-width:120px">
+            <div class="muted" style="font-size:12px">Avg points</div>
+            <div id="kpiAvg" style="font-weight:700;font-size:18px">-</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;min-width:120px">
+            <div class="muted" style="font-size:12px">Max points</div>
+            <div id="kpiMax" style="font-weight:700;font-size:18px">-</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;min-width:120px">
+            <div class="muted" style="font-size:12px">Selected</div>
+            <div id="kpiSelected" style="font-weight:700;font-size:18px">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <h3 style="margin:0">Visualisations</h3>
+            <div class="muted" style="margin-top:6px">Scatter area improved — double-click to expand, drag to select, click points to select.</div>
+          </div>
+          <div class="controls">
+            <label class="muted">X:
+              <select id="xEvent"></select>
+            </label>
+            <label class="muted">Y:
+              <select id="yEvent"></select>
+            </label>
+            <label class="muted">Competition:
+              <select id="competitionFilter"><option value="all">All</option></select>
+            </label>
+            <button class="btn" id="resetBtn">Reset</button>
+          </div>
+        </div>
+
+        <div class="charts">
+          <!-- Improved scatter card (this is the section you highlighted) -->
+          <div id="scatterCard" class="card" style="padding:10px;cursor:crosshair;min-height:420px"></div>
+
+          <!-- other charts kept minimal for context -->
+          <div id="otherCharts" style="display:flex;flex-direction:column;gap:12px">
+            <div id="avgCard" class="card" style="padding:10px;min-height:200px"></div>
+            <div id="histCard" class="card" style="padding:10px;min-height:200px"></div>
+          </div>
+        </div>
+
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3 style="margin:0">Insights</h3>
+        <ol id="insights" style="margin-top:8px;color:var(--muted)"></ol>
+      </div>
+    </div>
+
+    <aside>
+      <div class="card">
+        <h4 style="margin:0">Data Summary & Table</h4>
+        <div id="summary" class="muted" style="margin-top:8px"></div>
+        <table id="table"><thead><tr><th>Athlete</th><th>Points</th><th>Competition</th></tr></thead><tbody></tbody></table>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+
+const DATA = {
+  events: ["100m","Long.jump","Shot.put","High.jump","400m","110m.hurdle","Discus","Pole.vault","Javeline","1500m"],
+  scatter: [
+    {"athlete":"SEBRLE","x":10.46,"y":7.76,"points":8990,"competition":"Decastar"},
+    {"athlete":"KARPOV","x":11.02,"y":7.30,"points":8122,"competition":"Decastar"},
+    {"athlete":"KARPOV_2","x":10.83,"y":7.31,"points":8099,"competition":"Decastar"},
+    {"athlete":"DOE","x":11.40,"y":6.85,"points":7400,"competition":"Hypomeeting"},
+    {"athlete":"SMITH","x":10.92,"y":7.05,"points":7900,"competition":"Hypomeeting"}
+    /* paste your full CSV-to-JSON scatter rows here for full interactivity */
+  ],
+  event_avgs: [
+    {"event":"100m","avg":10.998},{"event":"Long.jump","avg":7.353},{"event":"Shot.put","avg":13.948}
+  ],
+  points_hist: [
+    {"range":"7000-7500","count":6,"lo":7000,"hi":7499},
+    {"range":"7500-8000","count":10,"lo":7500,"hi":7999},
+    {"range":"8000-8500","count":12,"lo":8000,"hi":8499},
+    {"range":"8500-9000","count":8,"lo":8500,"hi":8999},
+    {"range":"9000-10000","count":2,"lo":9000,"hi":10000}
+  ],
+  competitions: [{"competition":"Decastar","count":28},{"competition":"Hypomeeting","count":13}],
+  rows_count: 41
+};
+
+/* --------- State --------- */
+const state = {
+  competition: 'all',
+  selectedAthlete: null,
+  histSelectedRange: null,
+  xEvent: DATA.events[0],
+  yEvent: DATA.events[1],
+  scatterSelected: []  // list of athlete names selected by brush
+};
+
+/* --------- UI helpers --------- */
+const tooltip = document.getElementById('tooltip');
+function showTip(html,x,y){
+  tooltip.innerHTML = html;
+  tooltip.style.left = (x + 12) + 'px';
+  tooltip.style.top = (y + 12) + 'px';
+  tooltip.style.opacity = 1;
+}
+function hideTip(){ tooltip.style.opacity = 0; }
+
+/* --------- Init controls --------- */
+function init(){
+  document.getElementById('rowsCount').textContent = DATA.rows_count;
+  const xSel = document.getElementById('xEvent'), ySel = document.getElementById('yEvent');
+  DATA.events.forEach(e => { const o = document.createElement('option'); o.value = e; o.textContent = e; xSel.appendChild(o); const p = o.cloneNode(true); ySel.appendChild(p); });
+  xSel.value = state.xEvent; ySel.value = state.yEvent;
+  xSel.addEventListener('change', ()=> { state.xEvent = xSel.value; render(); });
+  ySel.addEventListener('change', ()=> { state.yEvent = ySel.value; render(); });
+
+  const compSel = document.getElementById('competitionFilter');
+  DATA.competitions.forEach(c => { const o = document.createElement('option'); o.value = c.competition; o.textContent = `${c.competition} (${c.count})`; compSel.appendChild(o); });
+  compSel.addEventListener('change', ()=> { state.competition = compSel.value; render(); });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=> {
+    state.competition = 'all'; state.selectedAthlete = null; state.histSelectedRange = null; state.scatterSelected = [];
+    xSel.value = DATA.events[0]; ySel.value = DATA.events[1]; compSel.value = 'all'; render();
+  });
+
+  render();
+}
+
+/* --------- Data filters --------- */
+function filteredScatter() {
+  return DATA.scatter.filter(p=>{
+    if(state.competition !== 'all' && p.competition !== state.competition) return false;
+    if(state.histSelectedRange){
+      const r = DATA.points_hist.find(h=>h.range === state.histSelectedRange);
+      if(r && !(p.points >= r.lo && p.points <= r.hi)) return false;
+    }
+    return true;
+  });
+}
+
+/* --------- SVG helper --------- */
+function svgEl(name, attrs={}) { const ns="http://www.w3.org/2000/svg"; const el=document.createElementNS(ns,name); for(const k in attrs) el.setAttribute(k,attrs[k]); return el; }
+
+/* --------- Draw improved scatter --------- */
+function drawScatter(){
+  const container = document.getElementById('scatterCard'); container.innerHTML = '';
+  const svg = svgEl('svg', {viewBox:'0 0 900 520', style:'width:100%;height:520px'});
+  container.appendChild(svg);
+
+  const W = 900, H = 520, padding = 90; // increased padding so axes and title are comfortable
+  const pts = filteredScatter();
+  if(pts.length === 0){
+    svg.appendChild(svgEl('text', {x:40, y:60, 'font-size':14, fill:'#cfeff0'})).textContent = 'No points for current filters';
+    return;
+  }
+
+  // compute bounds (use x/y fields)
+  const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  // apply a small padding (10%) so points aren't on the edge
+  const xPad = (xMax - xMin) * 0.10 || 1;
+  const yPad = (yMax - yMin) * 0.10 || 1;
+  const domainXMin = xMin - xPad, domainXMax = xMax + xPad;
+  const domainYMin = yMin - yPad, domainYMax = yMax + yPad;
+
+  const sx = v => padding + ((v - domainXMin) / (domainXMax - domainXMin || 1)) * (W - padding*2);
+  const sy = v => H - padding - ((v - domainYMin) / (domainYMax - domainYMin || 1)) * (H - padding*2);
+
+  // clear grid lines with softer contrast, bigger ticks
+  const xTicks = 6, yTicks = 6;
+  for(let i=0;i<=xTicks;i++){
+    const x = padding + i*(W - 2*padding)/xTicks;
+    svg.appendChild(svgEl('line',{x1:x,y1:padding,x2:x,y2:H-padding,stroke:'rgba(255,255,255,0.03)','stroke-width':1}));
+  }
+  for(let j=0;j<=yTicks;j++){
+    const y = padding + j*(H - 2*padding)/yTicks;
+    svg.appendChild(svgEl('line',{x1:padding,y1:y,x2:W-padding,y2:y,stroke:'rgba(255,255,255,0.03)','stroke-width':1}));
+  }
+
+  // axes
+  svg.appendChild(svgEl('line',{x1:padding,y1:H-padding,x2:W-padding,y2:H-padding,stroke:'rgba(255,255,255,0.12)','stroke-width':1.5}));
+  svg.appendChild(svgEl('line',{x1:padding,y1:padding,x2:padding,y2:H-padding,stroke:'rgba(255,255,255,0.12)','stroke-width':1.5}));
+
+  // ticks and labels (bigger and centered)
+  for(let i=0;i<=xTicks;i++){
+    const v = domainXMin + i*(domainXMax-domainXMin)/xTicks;
+    const x = sx(v);
+    const tx = svgEl('text',{x:x,y:H-padding+28,'text-anchor':'middle','class':'tick-label'}); tx.textContent = +(Math.round(v*100)/100);
+    svg.appendChild(tx);
+  }
+  for(let j=0;j<=yTicks;j++){
+    const v = domainYMin + j*(domainYMax-domainYMin)/yTicks;
+    const y = sy(v);
+    const ty = svgEl('text',{x:padding-12,y:y+4,'text-anchor':'end','class':'tick-label'}); ty.textContent = +(Math.round(v*100)/100);
+    svg.appendChild(ty);
+  }
+
+  // centered title (larger)
+  const title = svgEl('text', {x: W/2, y: 36, 'text-anchor':'middle', 'font-size':18, fill:'#ffffff', 'font-weight':700});
+  title.textContent = `${state.xEvent} vs ${state.yEvent}`;
+  svg.appendChild(title);
+
+  // subtitle (small)
+  svg.appendChild(svgEl('text',{x:W/2,y:56,'text-anchor':'middle','font-size':12,fill:'#cfeff0'})).textContent = 'Double-click to expand · drag to select · click to toggle selection';
+
+  // draw points; calculate a radius scaled by points range for better visibility
+  const ptsPoints = pts.slice();
+  const minPts = Math.min(...ptsPoints.map(p=>p.points)), maxPts = Math.max(...ptsPoints.map(p=>p.points));
+  function pointRadius(p){
+    // map points to radius 6-12
+    const t = (p.points - minPts) / (maxPts - minPts || 1);
+    return 6 + Math.round(t*6);
+  }
+
+  // group for points
+  const g = svgEl('g');
+  svg.appendChild(g);
+
+  // We'll also collect label positions to apply a small offset to avoid overlap (naive but effective)
+  const usedLabelPos = [];
+
+  ptsPoints.forEach(p=>{
+    const cx = sx(p.x), cy = sy(p.y);
+    const r = pointRadius(p);
+    const fill = p.competition === 'Decastar' ? getComputedStyle(document.documentElement).getPropertyValue('--accent1') : getComputedStyle(document.documentElement).getPropertyValue('--accent2');
+    const circle = svgEl('circle',{cx: cx, cy: cy, r: r, fill: fill, stroke: state.selectedAthlete === p.athlete ? '#ffffff' : 'rgba(255,255,255,0.08)','stroke-width': state.selectedAthlete === p.athlete ? 2.2 : 1});
+    circle.style.cursor = 'pointer';
+    circle.addEventListener('mouseenter', ev=> showTip(`${p.athlete}<br><strong>Points</strong>: ${p.points}<br>${state.xEvent}: ${p.x}<br>${state.yEvent}: ${p.y}`, ev.clientX, ev.clientY));
+    circle.addEventListener('mousemove', ev=> showTip(`${p.athlete}<br><strong>Points</strong>: ${p.points}<br>${state.xEvent}: ${p.x}<br>${state.yEvent}: ${p.y}`, ev.clientX, ev.clientY));
+    circle.addEventListener('mouseleave', hideTip);
+    circle.addEventListener('click', ev=> {
+      state.selectedAthlete = (state.selectedAthlete === p.athlete) ? null : p.athlete;
+      state.scatterSelected = []; // clear brush selection if any
+      render();
+      ev.stopPropagation();
+    });
+    g.appendChild(circle);
+
+    // small label next to a point (optional; easy to switch off if too noisy)
+    const labelOffset = 8 + r;
+    let lx = cx + labelOffset, ly = cy - labelOffset;
+    // naive overlap avoidance: nudge label if very close to previous labels
+    for(let i=0;i<usedLabelPos.length;i++){
+      const pos = usedLabelPos[i];
+      if(Math.hypot(pos.x - lx, pos.y - ly) < 20){
+        ly -= 18; // push upwards
+      }
+    }
+    usedLabelPos.push({x:lx,y:ly});
+    const lab = svgEl('text', {'x': lx, 'y': ly, 'font-size':11, 'fill':'#e6f0f2', 'opacity': 0.95});
+    lab.textContent = p.athlete;
+    lab.style.pointerEvents = 'none'; // avoid capturing mouse events
+    g.appendChild(lab);
+  });
+
+  // brush (rectangular) selection implementation (mouse drag)
+  let isBrushing = false, start = null, rectEl = null;
+  function clientToLocal(clientX, clientY){
+    const rect = svg.getBoundingClientRect();
+    return {x: clientX - rect.left, y: clientY - rect.top};
+  }
+  svg.addEventListener('mousedown', ev=>{
+    if(ev.button !== 0) return;
+    isBrushing = true;
+    start = clientToLocal(ev.clientX, ev.clientY);
+    rectEl = svgEl('rect', {x: start.x, y: start.y, width: 0, height: 0, fill:'rgba(123,97,255,0.12)', stroke:'rgba(123,97,255,0.4)','stroke-width':1});
+    svg.appendChild(rectEl);
+    ev.preventDefault();
+  });
+  window.addEventListener('mousemove', ev=>{
+    if(!isBrushing || !rectEl) return;
+    const cur = clientToLocal(ev.clientX, ev.clientY);
+    const x = Math.min(start.x, cur.x), y = Math.min(start.y, cur.y), w = Math.abs(cur.x - start.x), h = Math.abs(cur.y - start.y);
+    rectEl.setAttribute('x', x); rectEl.setAttribute('y', y); rectEl.setAttribute('width', w); rectEl.setAttribute('height', h);
+  });
+  window.addEventListener('mouseup', ev=>{
+    if(!isBrushing) return;
+    isBrushing = false;
+    if(!rectEl) return;
+    const rx = parseFloat(rectEl.getAttribute('x')), ry = parseFloat(rectEl.getAttribute('y')), rw = parseFloat(rectEl.getAttribute('width')), rh = parseFloat(rectEl.getAttribute('height'));
+    // evaluate which athletes fall inside box (svg coords)
+    state.scatterSelected = [];
+    ptsPoints.forEach(p=>{
+      const px = sx(p.x), py = sy(p.y);
+      if(px >= rx && px <= rx + rw && py >= ry && py <= ry + rh) state.scatterSelected.push(p.athlete);
+    });
+    rectEl.remove(); rectEl = null;
+    render();
+  });
+
+  // double-click to expand the scatter into a new window for focused viewing
+  svg.addEventListener('dblclick', ()=> {
+    const html = `<div style="padding:18px;font-family:Inter,Arial;background:#071827;color:#e6f0f2">${container.innerHTML}</div>`;
+    const w = window.open('', '_blank', 'noopener');
+    if(w){
+      w.document.write(html);
+      w.document.title = `${state.xEvent} vs ${state.yEvent} (expanded)`;
+      w.document.close();
+    } else {
+      alert('Popup blocked — allow popups to open expanded view.');
+    }
+  });
+}
+
+/* ----------- Other small charts (kept simple) ----------- */
+function drawEventAverages(){
+  const container = document.getElementById('avgCard'); container.innerHTML = '';
+  const svg = svgEl('svg', {viewBox:'0 0 500 200'}); container.appendChild(svg);
+  svg.appendChild(svgEl('text',{x:12,y:20,'font-size':13,fill:'#cfeff0'})).textContent = 'Event averages (summary)';
+  // simple text list
+  DATA.event_avgs.slice(0,6).forEach((e,i)=>{
+    svg.appendChild(svgEl('text',{x:12,y:46 + i*18,'font-size':12,fill:'#e6f0f2'})).textContent = `${e.event}: ${e.avg}`;
+  });
+}
+
+function drawHist(){
+  const container = document.getElementById('histCard'); container.innerHTML = '';
+  const svg = svgEl('svg', {viewBox:'0 0 500 200'}); container.appendChild(svg);
+  svg.appendChild(svgEl('text',{x:12,y:20,'font-size':13,fill:'#cfeff0'})).textContent = 'Points histogram (click a range to filter)';
+  DATA.points_hist.forEach((h,i)=>{
+    const y = 46 + i*20;
+    const rect = svgEl('rect',{x:12,y:y-12,width: (h.count*10),height:14,rx:3,fill: (state.histSelectedRange===h.range? getComputedStyle(document.documentElement).getPropertyValue('--accent3') : 'rgba(15,185,177,0.85)')});
+    rect.style.cursor='pointer';
+    rect.addEventListener('click', ()=> { state.histSelectedRange = (state.histSelectedRange===h.range? null: h.range); state.selectedAthlete=null; state.scatterSelected=[]; render(); });
+    svg.appendChild(rect);
+    svg.appendChild(svgEl('text',{x:14 + h.count*10 + 8, y:y,'font-size':12,fill:'#cfeff0'})).textContent = `${h.range} (${h.count})`;
+  });
+}
+
+/* ------------- Table & insights ------------- */
+function populateTable(){
+  const tbody = document.querySelector('#table tbody'); tbody.innerHTML = '';
+  let rows = [];
+  if(state.scatterSelected.length > 0){
+    rows = DATA.scatter.filter(p => state.scatterSelected.includes(p.athlete));
+  } else if(state.selectedAthlete){
+    rows = DATA.scatter.filter(p => p.athlete === state.selectedAthlete);
+  } else {
+    // default: top N by points
+    rows = DATA.scatter.slice().sort((a,b)=>b.points - a.points).slice(0,10);
+  }
+  rows.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="color:#e6f0f2">${r.athlete}</td><td>${r.points}</td><td style="color:var(--muted)">${r.competition}</td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('kpiSelected').textContent = state.scatterSelected.length || (state.selectedAthlete ? 1 : 0);
+}
+
+function renderInsights(){
+  const items = [];
+  items.push(`Shown rows: ${DATA.rows_count}`);
+  if(state.competition !== 'all') items.push(`Competition filter: ${state.competition}`);
+  if(state.histSelectedRange) items.push(`Points range: ${state.histSelectedRange}`);
+  if(state.selectedAthlete) items.push(`Selected athlete: ${state.selectedAthlete}`);
+  if(state.scatterSelected.length) items.push(`Brush selection: ${state.scatterSelected.length} athlete(s)`);
+  document.getElementById('insights').innerHTML = items.map(i=>`<li style="color:var(--muted)">${i}</li>`).join('');
+}
+
+/* ------------- Legend ------------- */
+function renderLegend(){
+  const legend = document.getElementById('legend'); legend.innerHTML = '';
+  [
+    {color:getComputedStyle(document.documentElement).getPropertyValue('--accent1'),'label':'Decastar'},
+    {color:getComputedStyle(document.documentElement).getPropertyValue('--accent2'),'label':'Hypomeeting'},
+    {color:getComputedStyle(document.documentElement).getPropertyValue('--accent3'),'label':'Selected'}
+  ].forEach(it=>{
+    const d = document.createElement('div'); d.className='legendItem';
+    const dot = document.createElement('span'); dot.className='dot'; dot.style.background = it.color; dot.style.display='inline-block';
+    d.appendChild(dot); d.appendChild(document.createTextNode(it.label));
+    legend.appendChild(d);
+  });
+}
+
+/* ------------- Render full dashboard ------------- */
+function render(){
+  // KPIs
+  const pts = DATA.scatter.map(s=>s.points);
+  const avg = Math.round((pts.reduce((a,b)=>a+b,0)/pts.length) || 0);
+  const max = Math.max(...pts);
+  document.getElementById('kpiAvg').textContent = avg;
+  document.getElementById('kpiMax').textContent = max;
+  // Draw charts
+  drawScatter(); drawEventAverages(); drawHist();
+  // Table & insights & legend
+  populateTable(); renderInsights(); renderLegend();
+}
+
+/* init */
+init();
+
+</script>
+</body>
+</html>
